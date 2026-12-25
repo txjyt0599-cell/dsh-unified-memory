@@ -75,15 +75,51 @@ try {
 
   assert.equal(publicBaseUrl('https://user:pass@example.com/v1?key=secret#frag'), 'https://example.com/v1');
   assert.equal(hasPendingEndpointRestart(config, options), false, '空覆盖配置不应触发重启');
-  // [2026-11-09] 开源控制台支持 write-only API Key：允许保存，但永不回显。
-  assert.equal(saveEndpointOverrides({ target: 'llm', apiKey: marker }, options).ok, true);
+  assert.equal(saveEndpointOverrides({ target: 'llm', apiKey: 'bad\nkey' }, options).ok, false, '含换行的密钥必须拒绝');
   assert.equal(saveEndpointOverrides({ target: 'llm', baseUrl: 'https://user:pass@example.com/v1' }, options).ok, false);
   assert.equal(saveEndpointOverrides({ target: 'llm', baseUrl: 'file:///tmp/model' }, options).ok, false);
   const savedEndpoint = saveEndpointOverrides({ target: 'llm', baseUrl: 'https://new.example.com/v1', model: 'new-chat', timeoutMs: 30000, enabled: true }, options);
   assert.equal(savedEndpoint.ok, true);
   assert.equal(savedEndpoint.restartRequired, true);
-  assert.equal(readFileSync(options.endpointConfigPath, 'utf8').includes(marker), true, 'API Key 应写入本机覆盖配置（write-only）');
-  assert.equal(JSON.stringify(buildStatus(getConfig, options)).includes(marker), false, '状态接口不得回显密钥');
+  assert.equal(readFileSync(options.endpointConfigPath, 'utf8').includes(marker), false);
+
+  // [2026-12-24] 写入式密钥：保存到本机覆盖配置，合并后生效，但状态接口永不回传明文。
+  const rotatedKey = 'unit-test-only-rotated-embedding-key';
+  const savedKey = saveEndpointOverrides({ target: 'embedding', apiKey: rotatedKey }, options);
+  assert.equal(savedKey.ok, true, '页面应能保存新 API Key');
+  assert.equal(readFileSync(options.endpointConfigPath, 'utf8').includes(rotatedKey), true, '新密钥应本机落盘');
+  const keyMerged = applyEndpointOverrides(config, options);
+  assert.equal(keyMerged.retrieval.embedding.apiKey, rotatedKey, '仅覆盖密钥也应生效');
+  assert.equal(keyMerged.retrieval.embedding.baseUrl, config.retrieval.embedding.baseUrl, '仅覆盖密钥不得丢失 baseUrl');
+  assert.equal(keyMerged.retrieval.embedding.model, config.retrieval.embedding.model, '仅覆盖密钥不得丢失 model');
+  assert.equal(JSON.stringify(keyMerged).includes(rotatedKey), true);
+  const keyStatus = buildStatus(getConfig, options);
+  assert.equal(JSON.stringify(keyStatus).includes(rotatedKey), false, '状态接口不得回显新密钥');
+  assert.equal(keyStatus.endpoints.find((x) => x.id === 'E1').credential, '已配置');
+  const clearedKey = saveEndpointOverrides({ target: 'embedding', apiKey: '' }, options);
+  assert.equal(clearedKey.ok, true, '空串应清除页面层密钥覆盖');
+  assert.equal(applyEndpointOverrides(config, options).retrieval.embedding.apiKey, marker, '清除覆盖后应回退到原继承密钥');
+
+  // [2026-12-24] 仅覆盖密钥 + 采用 profile 继承端点的场景：继承字段不得丢失，状态仍不得回显密钥。
+  {
+    const profilePath = join(temp, 'profile-inherit.yml');
+    writeFileSync(profilePath, [
+      '- id: tdai-memory', '  config:', '    embedding:',
+      '      baseUrl: https://inherited-vector.example.invalid/v1',
+      '      model: inherited-embedding', '      dimensions: 3',
+      "      apiKey: 'inherited-key-unit'", '',
+    ].join('\n'));
+    const inheritOptions = { ...options, profilePath, endpointConfigPath: join(temp, 'inherit-endpoints.json') };
+    const inheritConfig = { enabled: true, profilePath, retrieval: {} };
+    assert.equal(saveEndpointOverrides({ target: 'embedding', apiKey: rotatedKey }, inheritOptions).ok, true);
+    const inheritStatus = buildStatus(() => inheritConfig, inheritOptions);
+    const inheritedE1 = inheritStatus.endpoints.find((x) => x.id === 'E1');
+    assert.equal(inheritedE1.host, 'inherited-vector.example.invalid', '仅覆盖密钥时 baseUrl 应从 profile 继承');
+    assert.equal(inheritedE1.model, 'inherited-embedding', '仅覆盖密钥时 model 应从 profile 继承');
+    assert.equal(inheritedE1.credential, '已配置');
+    assert.equal(JSON.stringify(inheritStatus).includes(rotatedKey), false, '继承场景状态接口也不得回显密钥');
+  }
+
   assert.equal(hasPendingEndpointRestart(config, options), true, '保存后当前配置必须显示待重启');
   const merged = applyEndpointOverrides(config, options);
   assert.equal(merged.ingest.llm.baseUrl, 'https://new.example.com/v1');
@@ -140,6 +176,9 @@ try {
   // [2026-11-09] 开源控制台允许 write-only 密钥输入；但包里绝不能内置任何真实密钥。
   assert.equal(client.includes('apiKey'), true, '控制台应提供 write-only 密钥输入');
   assert.equal(/sk-[A-Za-z0-9]{16,}/.test(client), false, '浏览器包不得内置任何真实密钥');
+  assert.equal(client.includes("type: showKey ? 'text' : 'password'"), true, '密钥输入默认必须是暗文(password)');
+  assert.equal(client.includes('body.apiKey = draft.apiKey.trim()'), true, '保存时只在输入非空时提交新密钥');
+  assert.equal(client.includes('已配置 · 留空保持不变'), true, '已配置密钥只显示状态，不回显明文');
   assert.equal(client.includes("id: 'unified-memory'"), true);
   // [2026-11-08 基线更新] 宿主不存在 main.entries 槽，旧断言把「静默失效的注册」锁成了通过。
   //   改为校验真实可渲染槽：main（整页）+ sidebar.panellist（侧栏入口）。

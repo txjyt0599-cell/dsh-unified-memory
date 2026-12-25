@@ -1,5 +1,28 @@
 # Changelog
 
+## v2.3.0 — 2026-12-25
+
+### 新增
+
+- **派单加固与防死循环（dispatch）**：`dispatch_send` 新增 `kind: 'dispatch' | 'notice'`（`notice` 为免回执单向通知，不开派单债务）、自动补齐【需要回执】/【不需要回执·知悉】与【结束】边框、同一任务最多 3 条消息（`E_DISPATCH_ROUND_CAP`）、回执/结案摘要 200 字守卫（超长截断并提示落盘 `artifactPath`）、402/配额耗尽熔断器（`E_DISPATCH_QUOTA_TRIPPED`，支持显式 `resetQuotaBreaker` 复位）。台账 `ledger.begin` 对已有 taskId 改为追加计数而非重复建单。
+- **JEV 主路精排**：`rerankL0Candidates` 优先调用本地 JEV `/v1/systemone` 端点（默认端口 `8788`，可用 `opts.jevPort` 或环境变量 `TYPESAFE_PORT` 覆盖，`opts.jevTimeoutMs` 控制超时），并对响应做严格 schema 校验；仅在失败/超时/返回不合法时才回退 StartLux 本地推理，StartLux 输出改为严格 JSON 校验（拒绝缺项/多余项/非法布尔值）。
+- **控制台密钥只改密钥支持**：`endpoint-config` 支持单独保存或清除 API Key 覆盖（空串清除本层覆盖并回退继承），`applyEndpointOverrides` 与 `lib/index.js` 向量端点继承逻辑修复为「缺失字段从 profile 补齐」，避免只改 key 丢失 `baseUrl`/`model`；`client.js` 密钥框提供暗文显示切换，提交后不回显明文。
+- **可选单向通知工具 `work_notify`**：默认关闭，需 `config.workNotify.enabled: true` 显式开启；支持 `targetSession`、`restrictedSessions`（防回声循环）、`noticesPath` 配置。受夜间安静时段与频率限制保护，未配置目标或宿主控制器不可用时安全降级为本地 JSONL 通知队列落盘。
+
+### 配置默认值模板补齐
+
+- `lib/ingest/config.js` 的 `DEFAULT_LIVE` 补齐运行代码已在读取的默认键：`fallbackMode`（默认 `'off'`）、`fallbackLlm`（默认 `null`）、`temporalWindowEnabled` / `temporalEarliestEnabled` / `temporalPureTimeProminence` / `temporalMinPool` / `eventTsEnabled`（默认关闭，与旧行为一致）。开源版写入链开箱默认（`enabled` / `capture` / `extract` / `distill` 为 `true`）保持不变。
+
+### 可移植性修复
+
+- `startlux-rerank` 移除默认 `llama-server` 二进制与模型文件的固定磁盘路径，改为通过 `STARTLUX_LLAMA_SERVER` / `STARTLUX_MODEL` 环境变量或 `opts.serverBin` / `opts.modelPath` 显式指定；未配置时 `isStartLuxAvailable()` 返回 `false`，相关测试按预期跳过。
+
+### 测试
+
+- 新增 `selftest-dispatch-hardening.mjs`（18 项）、`selftest-l0-jev-primary.mjs`（11 项 mock 场景）、`selftest-work-notify.mjs`（17 项含 apply 接线）。
+- `selftest-inject-declarations.mjs` 补入 `sessionController` 软取断言（A2c）与框架方法 `inject`/`get` 非服务识别。
+- 修复 `selftest-compacted-recall-p2p3.mjs` 写死日期导致随时间滑出 30 天窗口的时间炸弹（改为相对当前时间生成测试数据），33/33 通过。
+
 ## v2.2.0 — 2026-11-26
 
 ### 新增

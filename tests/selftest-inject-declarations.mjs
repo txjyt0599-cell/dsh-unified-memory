@@ -62,6 +62,11 @@ const softAgentTeams = /try\s*\{\s*teams\s*=\s*ctx\.agentTeams\s*;?\s*\}\s*catch
 check('A', 'A2b agentTeams 已声明或已软取（不能硬访问）',
   declared.includes('agentTeams') || softAgentTeams,
   declared.includes('agentTeams') ? '已声明' : (softAgentTeams ? '已软取' : '✗ 硬访问且未声明 → headless 会挂'));
+const softSessionController = /try\s*\{\s*sc\s*=\s*ctx\.sessionController\s*;?\s*\}\s*catch/.test(src)
+  || /ctx\.inject\(\s*\[\s*['"]sessionController['"]\s*\]/.test(src);
+check('A', 'A2c sessionController 已声明或已软取（不能硬访问）',
+  declared.includes('sessionController') || softSessionController,
+  declared.includes('sessionController') ? '已声明' : (softSessionController ? '已软取' : '✗ 硬访问且未声明 → headless 会挂'));
 
 // ── B · 代码里读的 ctx.xxx 必须都已声明（排除节点内建）──
 console.log('\n── B · 静态对账 ──');
@@ -69,10 +74,12 @@ const used = findCtxServices(src);
 // 这些不是 cordis 服务，是普通对象/事件 API
 const NOT_SERVICE = new Set([
   'on', 'logger', 'emit', 'once', 'off', 'env', 'config', 'options', 'subscriptions',
+  'inject', 'get',
   // [2026-11-01 Assistant] agentTeams 现在是**软取**的（try/catch 包着，取不到就降级），
   //   所以它不需要在 inject 里声明 —— 不列入「必须已声明」的集合。
   //   安全性由 A2b 兜底：若哪天有人把它改成硬访问，A2b 会报红。
   'agentTeams',
+  'sessionController',
 ]);
 const suspects = [...used].filter(x => !NOT_SERVICE.has(x) && !declared.includes(x));
 check('B', 'B1 代码读的 ctx 服务全部已声明', suspects.length === 0,

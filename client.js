@@ -1,4 +1,4 @@
-/* dsh-unified-memory — Memory OS dashboard. No credentials are handled in this bundle. */
+/* dsh-unified-memory — Memory OS dashboard. API keys are write-only: masked password input, never returned by the status API. */
 window.__ModuleLoader__.load({
   id: 'dsh-unified-memory',
   factory: (require) => {
@@ -154,6 +154,10 @@ window.__ModuleLoader__.load({
 .pm-form-help{font-size:9px;color:var(--dsw-alias-color-text-tertiary);margin-top:5px}
 .pm-input{width:100%;height:36px;padding:0 11px;border:1px solid var(--dsw-alias-color-border-primary);border-radius:7px;background:var(--dsw-alias-color-bg-secondary);color:var(--dsw-alias-color-text-primary);font-size:12px;outline:none}
 .pm-input:focus{border-color:#6379dc;box-shadow:0 0 0 3px #6379dc14}
+.pm-secret-wrap{position:relative}
+.pm-secret-wrap .pm-input{padding-right:56px}
+.pm-secret-toggle{position:absolute;right:6px;top:5px;height:26px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-color-text-tertiary);font-size:10px;cursor:pointer}
+.pm-secret-toggle:hover{color:var(--dsw-alias-color-text-primary);background:var(--dsw-alias-color-bg-hover)}
 .pm-form-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .pm-modal-foot{padding:15px 22px;border-top:1px solid var(--dsw-alias-color-border-primary);display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pm-modal-actions{display:flex;gap:8px}
@@ -306,8 +310,8 @@ window.__ModuleLoader__.load({
               h('div', { className: 'pm-notice' }, '更换模型或维度必须重建索引。网页不提供直接重建，避免误删生产向量库。')),
             h(Card, { title: '运行约束', subtitle: '当前生效的系统边界' },
               h('div', { className: 'pm-card-pad' },
-                h('div', { className: 'pm-local' }, h(Icon, { name: 'shield', size: 15 }), '密钥永不进入浏览器'),
-                h('p', { className: 'pm-row-desc', style: { margin: '12px 0 18px' } }, '页面只读取 host、模型名与“已配置”状态；连通性测试由本机 Node 侧发起。'),
+                h('div', { className: 'pm-local' }, h(Icon, { name: 'shield', size: 15 }), '密钥只写不回显'),
+                h('p', { className: 'pm-row-desc', style: { margin: '12px 0 18px' } }, '页面只读取 host、模型名与“已配置”状态；密钥输入为暗文且提交后不回显，连通性测试由本机 Node 侧发起。'),
                 h(Button, { onClick: () => setTab('models'), className: 'primary' }, '查看模型线路', h(Icon, { name: 'arrow', size: 13 })))))
         ));
     }
@@ -324,22 +328,24 @@ window.__ModuleLoader__.load({
     function Models({ status, tests, testing, testEndpoint, updateSetting, saving, editEndpoint }) {
       const pending = status.runtime.restartRequired;
       return h(React.Fragment, null,
-        h(PageHead, { title: '模型线路', desc: '四条独立线路，统一 OpenAI /v1 协议与故障降级策略。', action: h(Badge, { tone: 'blue' }, 'LOCAL CREDENTIALS · WRITE-ONLY') }),
+        h(PageHead, { title: '模型线路', desc: '四条独立线路，统一 OpenAI /v1 协议与故障降级策略。', action: h(Badge, { tone: 'blue' }, 'WRITE-ONLY CREDENTIALS') }),
         pending && h('div', { className: 'pm-notice', style: { margin: '0 0 16px' } }, '端点新配置已保存，但尚未生效。重启 DSH 后再执行连接测试；当前运行线路未被中途切换。'),
         h('div', { className: 'pm-endpoints' }, status.endpoints.map((ep) => h(EndpointCard, { key: ep.id, ep, pending, result: tests[ep.id], testing: testing === ep.id, onEdit: () => editEndpoint(ep), onTest: () => testEndpoint(ep) }))),
         h('div', { style: { height: 22 } }),
         h(Card, { title: '智能降级策略', subtitle: '在线抽取失败后使用备用 LLM；全部失败时安全跳过，不阻塞对话。' },
           h(SettingRow, { title: '抽取失败后的处理', desc: '启发式模式仅在固定槽位为空时补名，不替代模型输出。' }, h('select', { className: 'pm-select', value: status.settings.fallbackMode, disabled: saving === 'fallbackMode', onChange: (e) => updateSetting('fallbackMode', e.target.value) }, h('option', { value: 'off' }, '关闭降级'), h('option', { value: 'llm' }, '备用 LLM'), h('option', { value: 'heuristic' }, '启发式提取'))),
           h(SettingRow, { title: '备用模型凭据', desc: status.settings.fallbackLlm.host + ' · ' + (status.settings.fallbackLlm.model || '未配置模型'), badge: h(Badge, { tone: status.settings.fallbackLlm.credential === '已配置' ? 'good' : 'warn' }, status.settings.fallbackLlm.credential) }, h(Badge, null, '冷配置'))),
-        h('div', { className: 'pm-notice', style: { margin: '18px 0 0' } }, '地址、模型与密钥保存到本机专用覆盖配置，重启 DSH 后生效；API Key 只在填写时写入，页面永不回显。E2 本地备路永远只用于查询，不参与建库。'));
+        h('div', { className: 'pm-notice', style: { margin: '18px 0 0' } }, '地址、模型与密钥保存到本机专用覆盖配置，重启 DSH 后生效；密钥以暗文输入、只写不回显，留空保持原密钥不变。E2 本地备路永远只用于查询，不参与建库。'));
     }
 
     function EndpointEditor({ ep, saving, onClose, onSave, onReset }) {
       const [draft, setDraft] = useState({
         baseUrl: ep.baseUrl || '', model: ep.model === '未配置' ? '' : ep.model,
-        dimensions: ep.dimensions || 1024, timeoutMs: ep.timeoutMs || 12000, apiKey: '',
+        apiKey: '',
+        dimensions: ep.dimensions || 1024, timeoutMs: ep.timeoutMs || 12000,
         startluxPort: Number((ep.baseUrl.match(/:(\d+)\//) || [])[1] || 8084), enabled: !!ep.enabled,
       });
+      const [showKey, setShowKey] = useState(false);
       const set = (key, value) => setDraft((old) => ({ ...old, [key]: value }));
       const rerank = ep.id === 'R1';
       const vector = ep.id === 'E1' || ep.id === 'E2';
@@ -349,14 +355,19 @@ window.__ModuleLoader__.load({
           h('div', { className: 'pm-modal-body' },
             !rerank && h('div', { className: 'pm-form-field' }, h('label', { className: 'pm-form-label' }, 'Base URL'), h('input', { className: 'pm-input pm-mono', value: draft.baseUrl, placeholder: 'https://example.com/v1', onChange: (e) => set('baseUrl', e.target.value) }), h('div', { className: 'pm-form-help' }, '填写 OpenAI 兼容服务根地址，不要带查询参数或凭据。')),
             !rerank && h('div', { className: 'pm-form-field' }, h('label', { className: 'pm-form-label' }, '模型名'), h('input', { className: 'pm-input pm-mono', value: draft.model, onChange: (e) => set('model', e.target.value) })),
-            !rerank && h('div', { className: 'pm-form-field' }, h('label', { className: 'pm-form-label' }, 'API Key（可选）'), h('input', { className: 'pm-input pm-mono', type: 'password', autoComplete: 'new-password', value: draft.apiKey, placeholder: '留空 = 保持现有密钥不变', onChange: (e) => set('apiKey', e.target.value) }), h('div', { className: 'pm-form-help' }, '只写入本机配置文件，不回显、不返回浏览器。')),
+            !rerank && h('div', { className: 'pm-form-field' },
+              h('label', { className: 'pm-form-label' }, 'API Key'),
+              h('div', { className: 'pm-secret-wrap' },
+                h('input', { className: 'pm-input pm-mono', type: showKey ? 'text' : 'password', value: draft.apiKey, autoComplete: 'new-password', spellCheck: false, placeholder: ep.credential === '已配置' ? '已配置 · 留空保持不变，输入新密钥以更换' : (ep.credential === '本地免密' ? '本地端点通常无需密钥（可留空）' : '未配置 · 请输入 API Key'), onChange: (e) => set('apiKey', e.target.value) }),
+                h('button', { type: 'button', className: 'pm-secret-toggle', tabIndex: -1, onClick: () => setShowKey((v) => !v) }, showKey ? '隐藏' : '显示')),
+              h('div', { className: 'pm-form-help' }, '输入即暗文（password）显示，保存后不回显；留空保持原密钥，输入新密钥并保存即替换。')),
             rerank && h('div', { className: 'pm-form-field' }, h('label', { className: 'pm-form-label' }, '本地服务端口'), h('input', { className: 'pm-input pm-mono', type: 'number', min: 1024, max: 65535, value: draft.startluxPort, onChange: (e) => set('startluxPort', Number(e.target.value)) }), h('div', { className: 'pm-form-help' }, '地址固定为 127.0.0.1 / startlux。')),
             h('div', { className: 'pm-form-row' },
               vector && h('div', { className: 'pm-form-field' }, h('label', { className: 'pm-form-label' }, '向量维度'), h('input', { className: 'pm-input pm-mono', type: 'number', min: 1, max: 8192, value: draft.dimensions, onChange: (e) => set('dimensions', Number(e.target.value)) })),
               !rerank && h('div', { className: 'pm-form-field' }, h('label', { className: 'pm-form-label' }, '超时（秒）'), h('input', { className: 'pm-input pm-mono', type: 'number', min: 1, max: 120, value: draft.timeoutMs / 1000, onChange: (e) => set('timeoutMs', Number(e.target.value) * 1000) }))
             ),
             (ep.id === 'L1' || rerank) && h(SettingRow, { title: '启用此线路', desc: ep.id === 'L1' ? '关闭后抽取与蒸馏停止调用此模型。' : '关闭后跳过精排，向量与文本检索继续工作。' }, h(Toggle, { label: '启用此线路', value: draft.enabled, onChange: (v) => set('enabled', v) })),
-            h('div', { className: 'pm-notice', style: { margin: 0 } }, ep.id === 'E1' ? '更换向量模型或维度后，旧索引会变为不兼容；需在维护窗口重建索引。' : '地址与运行参数即时保存；API Key 只在填写时写入，留空保持原样。保存后需重启 DSH 生效。')
+            h('div', { className: 'pm-notice', style: { margin: 0 } }, ep.id === 'E1' ? '更换向量模型或维度后，旧索引会变为不兼容；需在维护窗口重建索引。密钥与端点保存后需重启 DSH 生效。' : '密钥只写不回显，留空保持原密钥；保存后需重启 DSH 生效。')
           ),
           h('div', { className: 'pm-modal-foot' }, h(Button, { disabled: saving, onClick: onReset }, '恢复配置继承'), h('div', { className: 'pm-modal-actions' }, h(Button, { disabled: saving, onClick: onClose }, '取消'), h(Button, { className: 'primary', disabled: saving, onClick: () => onSave(draft) }, saving ? '保存中…' : '保存设置')))
         ));
@@ -398,7 +409,7 @@ window.__ModuleLoader__.load({
       ];
       return h(React.Fragment, null,
         h(PageHead, { title: '记忆管线', desc: '热配置即时生效；滑块调整完成后统一点击保存。', action: h(Badge, { tone: 'good' }, 'HOT RELOAD') }),
-        h(Card, { title: '系统状态', subtitle: '总开关不修改任何模型与索引配置' }, h(SettingRow, { title: '启用 Assistant Memory', desc: '记忆写入、刷新与检索增强的总闸门。', badge: h(Badge, { tone: s.enabled ? 'good' : 'warn' }, s.enabled ? '运行中' : '已停止') }, h(Toggle, { label: '记忆系统总开关', value: !!s.enabled, disabled: saving === 'enabled', onChange: (v) => updateSetting('enabled', v) }))),
+        h(Card, { title: '系统状态', subtitle: '总开关不修改任何模型与索引配置' }, h(SettingRow, { title: '启用 Unified Memory', desc: '记忆写入、刷新与检索增强的总闸门。', badge: h(Badge, { tone: s.enabled ? 'good' : 'warn' }, s.enabled ? '运行中' : '已停止') }, h(Toggle, { label: '记忆系统总开关', value: !!s.enabled, disabled: saving === 'enabled', onChange: (v) => updateSetting('enabled', v) }))),
         h('div', { style: { height: 18 } }),
         toggles.map((group) => h('div', { className: 'pm-controls-section', key: group.title }, h('h3', { className: 'pm-controls-title' }, group.title), h(Card, null, group.items.map(([key, title, desc]) => h(SettingRow, { key, title, desc, badge: key === 'coldArchiveAutoApply' ? h(Badge, { tone: 'warn' }, '高风险') : null }, h(Toggle, { label: title, value: !!s[key], disabled: saving === key, onChange: (v) => updateSetting(key, v) })))))),
         h('div', { className: 'pm-section-head', style: { marginTop: 26 } }, h('div', null, h('h2', { className: 'pm-section-title', style: { fontSize: 17 } }, '参数调节'), h('div', { className: 'pm-section-desc' }, '输入范围由宿主侧二次校验并钳制。'))),
@@ -504,6 +515,7 @@ window.__ModuleLoader__.load({
           Object.assign(body, { baseUrl: draft.baseUrl, model: draft.model, timeoutMs: draft.timeoutMs });
           if (target === 'llm') body.enabled = draft.enabled;
           else body.dimensions = draft.dimensions;
+          if (typeof draft.apiKey === 'string' && draft.apiKey.trim()) body.apiKey = draft.apiKey.trim();
         }
         setEndpointSaving(true);
         try {
@@ -541,7 +553,7 @@ window.__ModuleLoader__.load({
             status && tab === 'pipeline' && h(Pipeline, { status, updateSetting, saving, drafts, setDraft, saveDrafts, dirty }),
             status && tab === 'models' && h(Models, { status, tests, testing, testEndpoint, updateSetting, saving, editEndpoint: (ep) => setEditing(ep.id) }),
             status && tab === 'telemetry' && h(Telemetry, { status }),
-            h('footer', { className: 'pm-footer' }, h('span', null, '密钥不落前端 · 热设置原子写入 · 失败自动降级'), h('span', null, status ? 'LAST SYNC ' + dateFmt(status.now) : 'WAITING FOR RUNTIME'))
+            h('footer', { className: 'pm-footer' }, h('span', null, '密钥只写不回显 · 热设置原子写入 · 失败自动降级'), h('span', null, status ? 'LAST SYNC ' + dateFmt(status.now) : 'WAITING FOR RUNTIME'))
           ))
       ), editingEndpoint && h(EndpointEditor, { ep: editingEndpoint, saving: endpointSaving, onClose: () => setEditing(''), onSave: saveEndpoint, onReset: resetEndpoint }), toast && h('div', { className: 'pm-toast ' + toast.tone }, toast.message));
     }

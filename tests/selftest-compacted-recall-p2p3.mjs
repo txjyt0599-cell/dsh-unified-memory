@@ -48,7 +48,8 @@ function check(name, cond, detail) {
 }
 function section(name) { console.log('\n════ ' + name + ' ════'); }
 
-const NOW = Date.parse('2026-11-25T12:00:00+08:00');
+// 动态相对当前时间（回退 1 小时安全余量）：避免写死日期随时间滑出 recentDays 窗口导致测试腐烂
+const NOW = Math.floor(Date.now() / 1000) * 1000 - 3600 * 1000;
 const DAY = 86400000;
 function localDay(ts) {
   const d = new Date(Number(ts) + 8 * 3600000);
@@ -74,11 +75,13 @@ const oldDir = join(TMP, 'old-tdai');
 const newDir = join(TMP, 'new-ingest');
 mkdirSync(join(newDir, '_archive'), { recursive: true });
 // 旧 tdai 目录：20 天前
-writeRound(oldDir, '2026-11-05.jsonl', 's-phase2', 'old-u', 'old-a', '旧目录二十天前', '旧目录答案', NOW - 20 * DAY);
+writeRound(oldDir, localDay(NOW - 20 * DAY) + '.jsonl', 's-phase2', 'old-u', 'old-a', '旧目录二十天前', '旧目录答案', NOW - 20 * DAY);
 // 活跃目录：归档分片 / 轮转分片 / 主文件（跨午夜 01:00 但本地日 11-25）
-writeRound(join(newDir, '_archive'), '2026-11-23-0002.jsonl', 's-phase2', 'm0', 'm1', '第一轮问题', '第一轮答案', NOW - 2 * DAY);
-writeRound(newDir, '2026-11-24-0001.jsonl', 's-phase2', 'm2', 'm3', '第二轮问题', '第二轮答案', NOW - 1 * DAY);
-writeRound(newDir, '2026-11-25.jsonl', 's-phase2', 'm4', 'm5', '第三轮问题', '第三轮答案', Date.parse('2026-11-25T01:00:00+08:00'));
+writeRound(join(newDir, '_archive'), localDay(NOW - 2 * DAY) + '-0002.jsonl', 's-phase2', 'm0', 'm1', '第一轮问题', '第一轮答案', NOW - 2 * DAY);
+writeRound(newDir, localDay(NOW - 1 * DAY) + '-0001.jsonl', 's-phase2', 'm2', 'm3', '第二轮问题', '第二轮答案', NOW - 1 * DAY);
+const dEarly = new Date(NOW); dEarly.setHours(1, 0, 0, 0);
+const mainFile = localDay(NOW) + '.jsonl';
+writeRound(newDir, mainFile, 's-phase2', 'm4', 'm5', '第三轮问题', '第三轮答案', dEarly.getTime());
 
 const dirs = [oldDir, newDir];
 const cards1 = buildL0RoundCards(dirs, { recentDays: 30, nowMs: NOW });
@@ -91,7 +94,7 @@ check('2A.2 稳定 ID 以 u.id 为锚', cardA && cardA.id === 'l0round:s-phase2:
 check('2A.3 source_message_ids 覆盖整轮 user+assistant', cardA && Array.isArray(cardA.source_message_ids) && cardA.source_message_ids.join(',') === 'm0,m1', JSON.stringify(cardA && cardA.source_message_ids));
 check('2A.4 跨午夜本地文件名不被 UTC 误杀', Boolean(cardC && cardC.id === 'l0round:s-phase2:m4'), JSON.stringify(cardC && cardC.id));
 
-writeRound(newDir, '2026-11-25.jsonl', 's-phase2', 'm6', 'm7', '追加新轮次', '追加答案', NOW - 10 * 60000);
+writeRound(newDir, mainFile, 's-phase2', 'm6', 'm7', '追加新轮次', '追加答案', NOW - 10 * 60000);
 const cards2 = buildL0RoundCards(dirs, { recentDays: 30, nowMs: NOW });
 const byUser2 = new Map(cards2.map(function (c) { return [String(c.l0User), c]; }));
 check('2A.5 追加新轮次后旧 ID 不变', byUser2.get('第一轮问题') && byUser2.get('第一轮问题').id === cardA.id && byUser2.get('第二轮问题').id === cardB.id, JSON.stringify({ a: byUser2.get('第一轮问题') && byUser2.get('第一轮问题').id }));

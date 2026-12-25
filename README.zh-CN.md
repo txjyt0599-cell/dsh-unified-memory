@@ -261,11 +261,11 @@ node scripts/smoke-apply.mjs
 | **模型线路** | L1 语义炼成 · E1 向量主路 · E2 本地备路 · R1 本地精排，逐条编辑 |
 | **运行遥测** | 各档位注入次数、延迟、降级原因 |
 
-模型线路可直接改 **Base URL / 模型名 / 向量维度 / 超时 / 启停**，并点「测试连接」实际打一次 `/embeddings` 或 `/chat/completions`（向量会校验维度与现有索引是否兼容）。
+模型线路可直接改 **Base URL / 模型名 / API Key / 向量维度 / 超时 / 启停**，并点「测试连接」实际打一次 `/embeddings` 或 `/chat/completions`（向量会校验维度与现有索引是否兼容）。
 
-**API Key 是 write-only 的**：填了就写入本机 `$PM_DATA_ROOT/ingest/model-endpoints.json`（文件权限 600），页面不回显、状态接口不返回、浏览器包不内置任何密钥；留空表示保持原样。「恢复配置继承」可以清掉某条线路的页面覆盖值，回到 `config.json` / DSH profile 的配置。
+**API Key 是 write-only 的**：填入即写入本机 `$PM_DATA_ROOT/ingest/model-endpoints.json`（本机明文文件，请妥善保管），输入框默认暗文显示（可切换显隐），页面与状态接口均不回显明文、浏览器包不内置任何密钥；留空保持原密钥不变，支持**只填新密钥保存**（缺失的 Base URL / 模型名自动从 DSH profile 继承补齐）。「恢复配置继承」可以清掉某条线路的页面覆盖值。
 
-保存地址与参数的改动会标记「待重启」，不会在运行中途静默切换线路。
+保存地址、参数或密钥的改动都会标记「待重启」，不会在运行中途静默切换线路，**重启 DSH 后生效**。
 
 ## 注册了哪些工具
 
@@ -283,6 +283,7 @@ node scripts/smoke-apply.mjs
 | `hotreload_probe` | 只读自检（loader / fiber / entry） |
 | `hotreload_dryrun` | 报告「如果要重载会做什么」，但不动手 |
 | `hotreload_apply` | **永远拒绝执行** —— 见下 |
+| `work_notify` | **可选，默认关闭**：向指定会话发单向进度通知/唤醒（需 `config.workNotify.enabled: true` 开启，带安静时段与频率保护） |
 
 > **`hotreload_apply` 为什么拒绝：** 进程内自热重载被认真研究过，结论是**在没有外部重载器的前提下无法安全做到**。被 dispose 的 fiber 不留下任何活的 context 可供重新 apply，而且那条「保险」路径和它要保护的操作共享同一个失败原因。**「拒绝」本身就是这个功能。** 事故复盘写在 `lib/dispatch/hotreload-exec.js`。
 
@@ -415,6 +416,7 @@ node scripts/data-leak-audit.mjs   # 真实卡片 ID、会话 ID、时间戳
 
 | 版本 | 日期 | 要点 |
 |---|---|---|
+| [v2.3.0](releases/v2.3.0.md) | 2026-12-25 | 派单防死循环与配额熔断、JEV 主路精排、控制台密钥只改密钥修复、可选 `work_notify` 工具 |
 | [v2.2.0](releases/v2.2.0.md) | 2026-11-26 | 压缩回忆：L0 兜底、`compacted_current_session` 范围、一次性 `<compacted-session-recall>` 块 |
 | [v2.1.10](releases/v2.1.10.md) | 2026-11-19 | 日记 assemble/readEntry 修复、锁所有权守卫、跨进程 nudge 测试 |
 | [v2.1.9](releases/v2.1.9.md) | 2026-11-19 | 生产/发布对照收尾：nudge 锁、endpoint 编码、section 探针轮转 |

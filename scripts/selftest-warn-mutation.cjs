@@ -12,11 +12,11 @@ const keep = [];
 let removed = 0, inBlock = false;
 for (let i = 0; i < lines.length; i++) {
   const L = lines[i];
-  if (L.includes('启动自检：一眼看出')) inBlock = true;
+  if (L.includes('启动即告知：没 LLM')) inBlock = true;
   if (inBlock) {
     removed++;
     // 块走到 '} catch { /* 自检失败不影响启动 */ }' 结束
-    if (L.includes('自检失败不影响启动')) inBlock = false;
+    if (L.includes('告警失败不影响启动')) inBlock = false;
     continue;
   }
   keep.push(L);

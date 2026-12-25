@@ -290,7 +290,9 @@ The plugin ships an optional web console: once installed, a **Memory** entry app
 
 Each route can be edited in place — **Base URL, model, dimensions, timeout, enabled** — and "Test connection" performs a real `/embeddings` or `/chat/completions` call (vector routes also check dimension compatibility with the existing index).
 
-**API keys are write-only**: a key typed in the console is written to `$PM_DATA_ROOT/ingest/model-endpoints.json` (mode 600) on this machine. It is never echoed back, never returned by the status API, and never embedded in the browser bundle. Leaving the field empty keeps the existing key. "Restore inheritance" removes a route's console override and falls back to `config.json` / the DSH profile.
+**API keys are write-only**: a key typed in the console is written to `$PM_DATA_ROOT/ingest/model-endpoints.json` (a local plaintext file — keep it private). The password input masks by default (with a show/hide toggle), is never echoed back or returned by the status API, and the browser bundle never embeds keys. Leaving the field empty keeps the existing key; saving a key-only change inherits missing `baseUrl` / `model` / dimensions from your DSH profile. "Restore inheritance" removes a route's console override.
+
+Endpoint and key changes are staged and marked as pending restart — **restart DSH for them to take effect**.
 
 Address and parameter changes are marked **restart pending** and never switch the live route mid-run.
 
@@ -442,6 +444,7 @@ Stated explicitly, because a memory system that overstates itself is worse than 
 
 | Version | Date | Highlights |
 |---|---|---|
+| [v2.3.0](releases/v2.3.0.md) | 2026-12-25 | Dispatch loop/quota guards, JEV-primary reranking, key-only console saves, optional `work_notify` tool |
 | [v2.2.0](releases/v2.2.0.md) | 2026-11-26 | Compacted recall: L0 fallback, `compacted_current_session` scope, one-shot `<compacted-session-recall>` blocks |
 | [v2.1.10](releases/v2.1.10.md) | 2026-11-19 | Diary assemble/readEntry fixes, lock owner guard, cross-process nudge tests |
 | [v2.1.9](releases/v2.1.9.md) | 2026-11-19 | Production/release parity: nudge lock, endpoint encoding, section probe rotation |
